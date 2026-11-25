@@ -29,9 +29,9 @@ published documentation.
 Motivation
 ==========
 
-:pep:`850` introduced a decentralized governance model for variant
+:pep:`850` introduced a decentralized ownership model for variant
 properties. They are organized into variant namespaces, and these
-namespaces are governed by variant providers. An important kind of
+namespaces are assigned to variant providers. An important kind of
 variant providers are provider plugins, implemented as installable
 Python packages maintained and distributed by various parties.
 
@@ -45,11 +45,15 @@ fatigue leading to users permitting all provider plugins anyway.
 To provide the best user experience and reduce the maintenance overhead
 on packaging tools, this PEP proposes introducing a curated set of
 blessed providers, that is provider plugins that are enabled by default.
-This serves the fourfold goal of aiding packaging tool maintainers in
-implementing variant wheel support, aiding package maintainers in
-selecting the most appropriate plugins to accomplish their goal, making
-the most common variants installable automatically (i.e., without user opt-in), and providing clear
-guidance for plugin authors.
+This serves a fourfold goal:
+
+1. Aiding packaging tool maintainers in implementing variant wheel
+   support.
+2. Aiding package maintainers in selecting the most appropriate plugins
+   to accomplish their goal.
+3. Making the most common variants installable automatically (i.e.,
+   without user opt-in).
+4. Providing clear guidance for plugin authors.
 
 
 Specification
@@ -99,11 +103,11 @@ meet all the following criteria:
   determined. It MUST also provide guidelines for future updates.
 
 The provided list is meant as a list of minimal requirements focused on
-security. All submissions MUST be subject to explicit review, and MAY be
-rejected if there are any concerns about their safety, code quality or
-usefulness. The underlying assumption is that plugins MUST be acceptable
-for inclusion in major packaging tools, and therefore the review process
-has to foresee any concerns the maintainers of these tools may have.
+security and other concerns relevant to the ability to vendor the
+provider package into packaging tools. All submissions MUST be subject
+to explicit review, and MAY be rejected if there are any concerns about
+their safety, code quality or usefulness. The review process has to
+foresee any concerns the maintainers of packaging tools may have.
 
 
 Blessed provider repository
@@ -119,12 +123,17 @@ facilitate direct installation via the mechanism specified in
 :pep:`850`. The releases MUST provide pure Python wheels with full
 provenance linked to the project repository, so that tools can verify
 the authenticity of downloaded wheels. The repository MUST also provide
-a lockfile with embedded wheel checksums for all blessed providers and
-their dependencies that can be reused by tools.
+a ``pylock.toml`` file with embedded wheel checksums for all blessed
+providers and their dependencies that can be reused by tools.
 
 The plugins MUST also account for easy vendoring inside other projects.
 The repository will also include vetted vendored versions of their
 dependencies for convenience.
+
+The following providers are proposed to be in the initial blessed
+provider list:
+
+- (TODO: fill me)
 
 
 Governance
@@ -135,17 +144,21 @@ and implementations of the blessed providers. The group is placed under
 the governance of the Python Packaging Council, as defined by
 :pep:`772`.
 
-The initial members of the team will be appointed by the Python
-Packaging Council. New members will be approved by the existing team
-members.
+The following people are proposed as the initial members of the team,
+to be approved by the Python Packaging Council upon approval of the PEP:
+
+- (TODO: fill me)
+
+New members will be approved by the existing team members.
 
 The primary task of the team will be the review of updates and releases
 of the providers in the `blessed provider repository`_., as well as new
 blessed providers. Inclusion of a new provider or significant changes to
 the provider behavior requires a consensus among the team remembers and
 a RFC addressed to the maintainers of packaging tools featuring wheel
-variant support. If no agreement can be reached via this process, the
-effective rejection MAY be appealed to the Python Packaging Council.
+variant support. If consensus between repository and packaging tool
+maintainers cannot be achieved, the Python Packaging Council MAY be
+asked to decide.
 
 
 Integration with packaging tools
