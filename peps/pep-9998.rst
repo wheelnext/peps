@@ -59,8 +59,64 @@ This serves a fourfold goal:
 Specification
 =============
 
+Recommendations for variant provider plugin packages
+----------------------------------------------------
+
+:pep:`850` requires that all provider plugin packages are published as
+Python packages. These packages SHOULD be uploaded to PyPI for best
+interoperability, and SHOULD use names starting with
+``variant-provider-`` prefix. This aims to avoid package name ownership
+concerns, in particular when providers refer to trademarked names.
+
+It is RECOMMENDED that providers retain unlimited backwards
+compatibility of the properties output, in order to ensure that old
+wheels remain installable with newer provider versions. Provider plugins
+SHOULD document a clear versioning scheme, and recommendations on how to
+depend on them.
+
+Plugin authors SHOULD aim for their plugins to be suitable for becoming
+`blessed providers`_, in particular being able to meet the `requirements
+for a blessed provider`_. It is strongly advised not to create competing
+plugins for the same purpose, as such plugins are unlikely to become
+blessed.
+
+
+Recommendations for package maintainers providing variant wheels
+----------------------------------------------------------------
+
+:pep:`9999` requires that build backends do not output variant wheels
+unless they are explicitly requested by the user. As an extension of
+that, it is RECOMMENDED that when a package introduces wheel variant
+support, the default build configuration for non-variant builds from
+source distributions remains unchanged.
+
+For best compatibility, wheel variants SHOULD be introduced while
+retaining a backwards compatible non-variant wheel, as otherwise tools
+lacking variant support will fall back to building from source
+distributions or be unable to install the package altogether. The null
+variant can be used to provide a distinct fallback for when no other
+variant wheels are compatible with the system.
+
+Using `blessed providers`_ whenever possible is RECOMMENDED for the best
+user experience. When using a provider, the package maintainers SHOULD
+specify a lower bound corresponding to the version adding the support
+for the newest property used, and SHOULD follow the provider package
+author recommendations for the upper bound. Pinning to a narrow version
+range is discouraged, as it may result in a vendored or reimplemented
+version of a blessed provider being disabled due to incompatible
+version.
+
+
+Recommendations for installers
+------------------------------
+
+
+Blessed providers
+-----------------
+
+
 Requirements for a blessed provider
------------------------------------
+'''''''''''''''''''''''''''''''''''
 
 Blessed providers are the provider plugins (as defined by :pep:`850`)
 that are enabled by default. They may be vendored, reimplemented or
@@ -111,7 +167,7 @@ foresee any concerns the maintainers of packaging tools may have.
 
 
 Blessed provider repository
----------------------------
+'''''''''''''''''''''''''''
 
 All blessed providers will be maintained in a dedicated repository,
 subject to shared governance. While every plugin will have its dedicated
@@ -137,7 +193,7 @@ provider list:
 
 
 Governance
-----------
+''''''''''
 
 This PEP proposes forming a new team dedicated to maintaining the list
 and implementations of the blessed providers. The group is placed under
@@ -162,7 +218,7 @@ asked to decide.
 
 
 Integration with packaging tools
---------------------------------
+''''''''''''''''''''''''''''''''
 
 For a tool to be considered compliant with this PEP, it MUST use all the
 blessed providers by default. A number of integration strategies are
