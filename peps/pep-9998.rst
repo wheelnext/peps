@@ -43,12 +43,12 @@ user experience and at the same time avoid the danger of security
 fatigue leading to users permitting all provider plugins anyway.
 
 To provide the best user experience and reduce the maintenance overhead
-on packaging tools, this PEP proposes introducing a central database of
+on packaging tools, this PEP proposes introducing a curated set of
 blessed providers, that is provider plugins that are enabled by default.
 This serves the fourfold goal of aiding packaging tool maintainers in
 implementing variant wheel support, aiding package maintainers in
 selecting the most appropriate plugins to accomplish their goal, making
-the most common variants installable out of the box, and providing clear
+the most common variants installable automatically (i.e., without user opt-in), and providing clear
 guidance for plugin authors.
 
 
@@ -116,7 +116,7 @@ core maintainers.
 
 Every plugin MUST be built and released as a separate Python package, to
 facilitate direct installation via the mechanism specified in
-:pep:`850`. The releases MUST provide a pure Python wheels with full
+:pep:`850`. The releases MUST provide pure Python wheels with full
 provenance linked to the project repository, so that tools can verify
 the authenticity of downloaded wheels. The repository MUST also provide
 a lockfile with embedded wheel checksums for all blessed providers and
