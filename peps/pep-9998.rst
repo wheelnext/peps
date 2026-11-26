@@ -99,21 +99,37 @@ variant wheels are compatible with the system.
 
 Using `blessed providers`_ whenever possible is RECOMMENDED for the best
 user experience. When using a provider, the package maintainers SHOULD
-specify a lower bound corresponding to the version adding the support
-for the newest property used, and SHOULD follow the provider package
-author recommendations for the upper bound. Pinning to a narrow version
-range is discouraged, as it may result in a vendored or reimplemented
-version of a blessed provider being disabled due to incompatible
-version.
+follow the provider package author recommendations for version bounds on
+the dependency. They MAY set the lower bound to the oldest version that
+provides the set of properties used by at least one of the variant
+wheels. However, raising the bound beyond that or pinning to a narrow
+version range is discouraged, as it may result in a vendored or
+reimplemented version of a blessed provider being disabled due to
+incompatible version.
 
 
 Recommendations for installers
 ------------------------------
 
+A compliant installer MUST enable variant wheel support by default and
+it MUST support `blessed providers`_. When using a blessed provider, it
+MUST ensure that the version used is compatible with the version
+constraints in the package's variant metadata. If the installer cannot
+securely use a compatible version of the blessed provider, it MUST fall
+back into treating the provider as untrusted, via the external Python
+package.
+
+Since the lower bound of the provider plugin dependency may be
+insufficient to provide all of the variant properties used by different
+variant wheels, the installer MAY want to additionally detect properties
+unknown to it (comparing with the list provided by the
+``get_all_configs()`` function of :pep:`9999` or its equivalent) and
+warn the user that an upgrade could result in a different variant wheel
+being selected.
+
 
 Blessed providers
 -----------------
-
 
 Requirements for a blessed provider
 '''''''''''''''''''''''''''''''''''
