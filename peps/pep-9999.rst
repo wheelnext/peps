@@ -16,30 +16,28 @@ Abstract
 ========
 
 This PEP extends :pep:`825` and :pep:`850` by specifying how variant
-wheels are built. The recommended approach is to store the variant build
-configuration, along with the definition of supported variants, in
-``pyproject.toml``. Build backends accept a ``variant-label`` setting
-key that enables building a specific variant wheel. The plugin API is
-extended to support validating variant properties in built wheels, and
-to support setting ``static-properties`` from plugins invoked at build
-time.
+wheels are built. The recommended approach is to store variant
+configuration, including definitions of supported variants, in
+``pyproject.toml``. The recommended build backend interface accepts a
+``variant-label`` configuration setting to select the variant to build.
+The plugin API is extended to support validating variant properties and
+populating ``static-properties`` from plugins invoked at build time.
 
 
 Motivation
 ==========
 
 :pep:`825` and :pep:`850` introduced variant wheels while focusing on
-the file format and installation process. While technically this is
-sufficient for tools to build working variant wheels, it would likely
-lead to proliferation of different interfaces and inconsistencies in
-user experience.
+the file format and installation process. These specifications provide
+enough information for tools to build variant wheels, but do not define
+a common build interface. Without one, tools are likely to adopt
+different interfaces, leading to an inconsistent user experience.
 
 This PEP considers a variety of possible tools that may emit variant
 wheels, including build backends, build frontends and tools dedicated to
-converting regular wheels into variant wheels, and proposes standardized
-format for storing variant metadata and possible variants in the project
-tree using ``pyproject.toml`` and interface for interacting with build
-backends.
+converting regular wheels into variant wheels. It proposes a standard
+format for storing variant configuration in ``pyproject.toml`` and a
+common interface for requesting variant builds from build backends.
 
 
 Specification
@@ -82,8 +80,8 @@ Build backend support
 Build backends MAY support building variant wheels. However, :pep:`517`
 and :pep:`660` hooks MUST NOT build variant wheels, unless they are
 explicitly requested by the user. When building non-variant wheels, the
-backend MAY not validate the variant configuration, and it SHOULD NOT
-install any variant provider packages.
+backend MAY skip validation of the variant configuration, and it SHOULD
+NOT install any variant provider packages.
 
 For consistency, it is RECOMMENDED that build backends implement the
 following interface for building variant wheels:
@@ -91,7 +89,7 @@ following interface for building variant wheels:
 - Variant configuration is stored in the ``pyproject.toml`` file, as
   described in `pyproject.toml integration`_.
 - The available variants are described in the ``variant.variants`` table
-  in said file, except for the null variant which is always valid.
+  in that file, except for the null variant which is always valid.
 - The ``config_settings`` dictionary of hooks used to build wheels
   accepts a ``variant-label`` key that enables building a variant wheel
   with the specified label. The corresponding variant properties are
@@ -109,14 +107,13 @@ pyproject.toml integration
 --------------------------
 
 This specification extends the ``pyproject.toml`` file originally
-defined in :pep:`518`. Said file MAY contain a top-level ``variant``
-table that contains variant metadata for the project. The contents of
-this table match the contents of the ``variant.json`` file defined by
+defined in :pep:`518`. This file MAY contain a top-level ``variant``
+table that contains variant configuration for the project. The contents
+of this table match the contents of the ``variant.json`` file defined by
 :pep:`850` or a subsequent specification, with the extensions listed in
 this PEP, converted into the respective TOML types. When building
-variant wheels, tools SHOULD use the information from this file to
-provide the initial values for the variant metadata in the built variant
-wheels. More specifically:
+variant wheels, tools SHOULD use this configuration to construct the
+variant metadata in the resulting wheels. More specifically:
 
 - the ``default-priorities`` dictionary is used to set
   ``default-priorities`` in the wheels
@@ -165,8 +162,8 @@ combinations are valid:
 - ``static-properties``, with optional ``feature-order``
 - ``builtin``
 
-Further rules governing when the optional keys are required are specified in
-:pep:`850`.
+Further rules governing when the optional keys are required are
+specified in :pep:`850`.
 
 
 Example
@@ -201,8 +198,8 @@ could look like the following:
     # plugin-api = "provider_variant_aarch64"
 
     [variant.providers.abi]
-    # Specifies that this a builtin provider. REQUIRED, mutually exclusive
-    # with the other required keys.
+    # Specifies that this is a builtin provider. REQUIRED, mutually
+    # exclusive with the other required keys.
     builtin = "abi_dependency"
 
     [variant.providers.blas_lapack]
@@ -240,12 +237,22 @@ could look like the following:
     blas_lapack.library = ["mkl"]
     x86_64.level = ["v4"]
 
+A build frontend could request the ``x86_64_v4_mkl`` variant with:
+
+.. code:: console
+
+    $ python -m build --wheel -Cvariant-label=x86_64_v4_mkl
+
+The resulting wheel's filename ends in ``-x86_64_v4_mkl.whl``, and its
+``*.dist-info/variant.json`` file contains only the ``x86_64_v4_mkl``
+entry in the ``variants`` dictionary.
+
 
 Extensions to provider plugin API
 ---------------------------------
 
 Provider plugins MAY be used at build time, if the provider metadata
-specifies either ``requires`` or ``build-requires`` key, per the
+specifies either the ``requires`` or ``build-requires`` key, per the
 `extension to provider metadata`_ section.
 
 The plugin interface specified in :pep:`850` is extended by adding the
@@ -312,8 +319,12 @@ The resulting interface can be described using the following protocol:
 Example implementation
 ''''''''''''''''''''''
 
-The example plugin implementation from :pep:`850` can be extended in the
-following way:
+The example plugin implementation from :pep:`850` can be extended as
+follows, using the same ``_get_current_version()`` and
+``_is_gpu_available()`` helper functions. On a runtime newer than the
+plugin's known versions, ``get_supported_configs()`` returns only the
+minimum version values that the plugin knows about, preserving the
+subset relationship with ``get_all_configs()``.
 
 .. code:: python
 
@@ -327,13 +338,36 @@ following way:
         multi_value: bool
 
 
-    # internal -- provided for illustrative purpose
+    # internal -- provided for illustrative purposes
     _MAX_VERSION = 4
     _ALL_GPUS = ["narf", "poit", "zort"]
 
 
     def get_supported_configs() -> list[VariantFeatureConfig]:
-        ...  # same as in PEP 850
+        current_version = _get_current_version()
+        if current_version is None:
+            return []
+
+        max_supported_version = min(current_version, _MAX_VERSION)
+        configs = [
+            VariantFeatureConfig(
+                name="min_version",
+                values=[str(x) for x in range(max_supported_version, 0, -1)],
+                multi_value=False,
+            ),
+        ]
+
+        supported_gpus = [x for x in _ALL_GPUS if _is_gpu_available(x)]
+        if supported_gpus:
+            configs.append(
+                VariantFeatureConfig(
+                    name="gpu",
+                    values=supported_gpus,
+                    multi_value=True,
+                )
+            )
+
+        return configs
 
 
     def get_all_configs() -> list[VariantFeatureConfig]:
@@ -355,8 +389,8 @@ following way:
         ]
 
 
-Example implementation of a plugin suitable for build-time use
-''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
+Example plugin supplying static compatibility data
+''''''''''''''''''''''''''''''''''''''''''''''''''
 
 .. code:: python
 
@@ -375,7 +409,7 @@ Example implementation of a plugin suitable for build-time use
 
     def get_supported_configs() -> list[_VariantFeatureConfig]:
         return [
-            VariantFeatureConfig(
+            _VariantFeatureConfig(
                 name="library",
                 values=["accelerate", "openblas", "mkl"],
                 multi_value=False,
@@ -398,7 +432,7 @@ while building the variant wheel.
 The packages to install and the plugin interface to use are determined
 as specified in :pep:`850`, except that:
 
-- the ``build-requires`` key is used in place of ``requires`` key
+- the ``build-requires`` key is used in place of the ``requires`` key
 - all providers are assumed to be enabled and trusted
 
 When populating static properties, the tool MUST:
@@ -418,8 +452,8 @@ When populating static properties, the tool MUST:
 4. Remove the ``build-requires`` and ``plugin-api`` keys from the
    provider metadata.
 
-5. Add ``static-properties`` key to the provider metadata, populating it
-   using the lists obtained from ``get_supported_configs()``.
+5. Add the ``static-properties`` key to the provider metadata, populating
+   it using the lists obtained from ``get_supported_configs()``.
 
 6. If ``get_supported_configs()`` returned more than one feature name,
    set ``providers.{namespace}.feature-order`` to the ordered list of
@@ -438,45 +472,41 @@ project configuration across multiple files. The format used matches the
 one used for variant metadata, except for the additions described in
 this specification.
 
-When using build backends, using ``get_requires*()`` hooks for exposing
-provider plugin dependencies as regular build dependencies permits
-reusing the existing frontend logic for creating isolated environments
-and installing packages.
+Exposing provider plugin dependencies through the ``get_requires*()``
+hooks allows build frontends to use their existing logic for creating
+isolated environments and installing build dependencies.
 
 The provider plugin API is extended to enable verifying whether the
-properties specified for a variant are correct. To this purpose, a
+properties specified for a variant are valid. For this purpose, a
 ``get_all_configs()`` function is introduced that is symmetric to
 ``get_supported_configs()`` introduced in :pep:`850`. However, while the
-latter needs to return features and their values in a meaningful order,
-the former is merely used for verification and permits any order for
-provider author's convenience. The build tools are not required to
-perform this validation, as it requires installing and querying provider
-plugins.
+latter returns features and their values in preference order, the former
+is used only for validation, so its ordering is insignificant. Build
+tools are not required to perform this validation, as it requires
+installing and querying provider plugins.
 
 Furthermore, this PEP permits populating ``static-properties`` using
-provider plugins. This needs both to be supported by the plugin in
-question, and explicitly enabled in the package, through using
-``build-requires`` in place of ``requires``. This facilitates
-synchronizing the feature names and values across multiple packages,
-for example BLAS/LAPACK library names. The process is handled entirely
-at build time, and the resulting wheel is fully compliant with
-:pep:`850`.
+provider plugins. The plugin must support this use, and the package
+author must explicitly request it by using ``build-requires`` in place
+of ``requires``. This facilitates synchronizing the feature names and
+values across multiple packages, for example BLAS/LAPACK library names.
+The process is handled entirely at build time, and the resulting wheel
+is fully compliant with :pep:`850`.
 
-Since variant property verification is non-obligatory, build backends
-may skip installing install-time plugins while building variant wheels.
-However, they must always install all build-time plugins, as they need
-to be queried to fill ``static-properties`` in. This is necessary even
-if the variant wheel in question does not use any properties within the
-given namespace, as all variant wheels must have consistent metadata --
-it is neither possible to skip emitting ``static-properties`` or skip
-the provider entry entirely. This is a known limitation. Building
-non-variant wheels does not involve ``variant.json``, so all plugins can
-be skipped.
+Since variant property validation is optional, build backends may skip
+installing plugins specified by ``requires`` while building variant
+wheels. However, they must install and query the plugins specified by
+``build-requires`` to populate ``static-properties``. This is necessary
+even if the variant wheel does not use any properties from that
+namespace: the provider metadata must be consistent across the variant
+wheels. This is a known limitation. Building non-variant wheels does not
+involve ``variant.json``, so all provider plugins can be skipped.
 
 Technically, the presence of both ``get_supported_configs()`` and
 ``get_all_configs()`` when all properties are compatible is redundant:
-both must return the same values  However, the specification requires
-both to keep a single interface for all provider plugins.
+both must return the same features and values, although their ordering
+may differ. However, the specification requires both functions to keep
+a single interface for all provider plugins.
 
 
 Backwards Compatibility
@@ -492,8 +522,11 @@ integration`_) follows from :pep:`518` specifying that such tables are
 "reserved for future use by other PEPs". Therefore, introducing the
 ``[variant]`` table is backwards compatible.
 
-Therefore, there are no backwards compatibility implications beyond
-those listed in :pep:`825`.
+For tools consuming variant wheels, there are no backwards
+compatibility implications beyond those listed in :pep:`825`. Provider
+plugins implementing this PEP must additionally provide
+``get_all_configs()``, as described in `extensions to provider plugin
+API`_.
 
 
 Security Implications
