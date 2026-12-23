@@ -40,6 +40,53 @@ format for storing variant configuration in ``pyproject.toml`` and a
 common interface for requesting variant builds from build backends.
 
 
+Overview
+========
+
+:pep:`850` defines three ways to provide variant compatibility data:
+static lists embedded in wheel metadata, provider plugins, and builtin
+providers. This PEP adds a way to generate the static lists by querying
+a plugin at build time, using ``build-requires``. The resulting wheel
+contains ordinary static provider metadata as defined in :pep:`850`.
+
+The following table summarizes how provider configuration is used when
+building and installing a variant wheel. The requirements are specified
+in the subsequent sections.
+
+.. list-table:: Provider configuration from source to installation
+   :header-rows: 1
+   :widths: 20 30 25 25
+
+   * - Source configuration
+     - Build-time behavior
+     - Provider metadata in the wheel
+     - Installation behavior
+   * - ``static-properties``
+     - Use the explicitly supplied compatibility lists.
+     - ``static-properties`` and any ``feature-order``.
+     - Read the static compatibility data.
+   * - ``build-requires``
+     - Query the plugin to populate static compatibility data and
+       validate the declared properties.
+     - Generated ``static-properties`` and, where needed,
+       ``feature-order``.
+     - Read the static compatibility data.
+   * - ``requires``
+     - Optionally query the plugin to validate the declared properties.
+     - Preserve ``requires`` and any ``plugin-api``.
+     - Query the plugin or use a trusted implementation.
+   * - ``builtin``
+     - Preserve the builtin identifier.
+     - ``builtin``.
+     - Use the installer's implementation of the builtin provider.
+
+The installation behavior remains subject to the user overrides,
+provider enablement, and trust rules in :pep:`850`. The ``optional``
+flag applies to all provider forms and is preserved in wheel metadata.
+A plugin specified by ``requires`` can also be used for validation at
+build time; its use is not restricted to installation.
+
+
 Specification
 =============
 
@@ -81,7 +128,8 @@ Build backends MAY support building variant wheels. However, :pep:`517`
 and :pep:`660` hooks MUST NOT build variant wheels, unless they are
 explicitly requested by the user. When building non-variant wheels, the
 backend MAY skip validation of the variant configuration, and it SHOULD
-NOT install any variant provider packages.
+NOT request installation of provider packages solely because they are
+listed in the variant configuration.
 
 For consistency, it is RECOMMENDED that build backends implement the
 following interface for building variant wheels:
@@ -89,18 +137,49 @@ following interface for building variant wheels:
 - Variant configuration is stored in the ``pyproject.toml`` file, as
   described in `pyproject.toml integration`_.
 - The available variants are described in the ``variant.variants`` table
-  in that file, except for the null variant which is always valid.
+  in that file, except for the null variant which does not require an
+  explicit entry.
 - The ``config_settings`` dictionary of hooks used to build wheels
   accepts a ``variant-label`` key that enables building a variant wheel
   with the specified label. The corresponding variant properties are
   obtained from the respective entry in the ``variant.variants`` table
   in ``pyproject.toml``, except for the ``null`` label which corresponds
   to an empty property list.
-- The ``get_requires_for_build_wheel()`` hook of :pep:`517`, the
-  ``get_requires_for_build_editable()`` hook of :pep:`660`, and similar
-  hooks include the provider plugin packages for the variant being
-  built, and the build backend uses the package installed in the build
-  environment as a result.
+
+Backends MAY provide other interfaces for requesting variant builds.
+Regardless of the interface used to request the build, a backend that
+uses the ``[variant]`` table MUST follow the rules in `pyproject.toml
+integration`_ and `provider build dependencies`_.
+
+
+Provider build dependencies
+'''''''''''''''''''''''''''
+
+When building a variant wheel from ``[variant]`` configuration, the
+backend MUST expose the following requirements as build dependencies:
+
+- the requirements from every ``build-requires`` entry, including
+  entries for namespaces not used by the selected variant
+- the requirements from each ``requires`` entry whose plugin the
+  backend will use to validate the selected variant's properties
+
+Requirements not already declared in ``build-system.requires`` MUST be
+returned by ``get_requires_for_build_wheel()`` for :pep:`517` builds or
+``get_requires_for_build_editable()`` for :pep:`660` builds. The frontend
+makes these requirements available before invoking the metadata
+preparation and wheel-building hooks, as specified by those PEPs. When
+invoking the provider plugins, the backend MUST use the packages made
+available in the build environment.
+
+The dependency-discovery hooks run before the additional requirements
+are installed. The backend determines the provider requirements from
+configuration, without relying on those additional packages being
+available during dependency discovery.
+
+These requirements also apply when building the null variant. If the
+backend skips optional validation, it need not request the packages
+specified by ``requires`` solely for that validation. Generating static
+compatibility data from ``build-requires`` remains required.
 
 
 pyproject.toml integration
@@ -108,23 +187,25 @@ pyproject.toml integration
 
 This specification extends the ``pyproject.toml`` file originally
 defined in :pep:`518`. This file MAY contain a top-level ``variant``
-table that contains variant configuration for the project. The contents
-of this table match the contents of the ``variant.json`` file defined by
-:pep:`850` or a subsequent specification, with the extensions listed in
-this PEP, converted into the respective TOML types. When building
-variant wheels, tools SHOULD use this configuration to construct the
-variant metadata in the resulting wheels. More specifically:
+table that contains variant configuration for the project. This PEP
+defines the table, whose structure follows the variant metadata format
+in :pep:`850` or a subsequent specification, with the extensions listed
+here and using the respective TOML types.
 
-- the ``default-priorities`` dictionary is used to set
-  ``default-priorities`` in the wheels
-- the ``providers`` dictionary is used to set ``providers`` in the
-  wheels and to query providers at build time, if necessary
-- the ``variants`` dictionary provides a mapping of valid variant labels
-  to variant properties, to facilitate requesting a build of a specific
-  variant (``null`` variant does not need to be specified)
+Tools MAY support other sources of variant configuration. When a tool
+uses the ``[variant]`` table to build a variant wheel, that configuration
+is authoritative. The tool MUST preserve explicitly specified values,
+except for the transformations required by this PEP, :pep:`825`, or
+:pep:`850`. In particular:
 
-Tools MAY provide additional methods of providing the necessary variant
-metadata.
+- the ``default-priorities`` dictionary is preserved in wheel metadata
+- the ``providers`` dictionary is preserved, except that entries using
+  ``build-requires`` are transformed as described in `populating static
+  properties from provider plugins`_
+- the ``variants`` dictionary maps available variant labels to their
+  properties; only the selected entry is included in the wheel, or an
+  entry mapping ``null`` to an empty dictionary when that label is
+  selected
 
 
 Extension to provider metadata
