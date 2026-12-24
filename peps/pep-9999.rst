@@ -62,8 +62,9 @@ in the subsequent sections.
      - Provider metadata in the wheel
      - Installation behavior
    * - ``static-properties``
-     - Use the explicitly supplied compatibility lists.
-     - ``static-properties`` and any ``feature-order``.
+     - Use the explicitly supplied compatibility lists and optionally
+       validate the declared properties against them.
+     - ``static-properties`` and ``feature-order``, if present.
      - Read the static compatibility data.
    * - ``build-requires``
      - Query the plugin to populate static compatibility data and
@@ -73,10 +74,11 @@ in the subsequent sections.
      - Read the static compatibility data.
    * - ``requires``
      - Optionally query the plugin to validate the declared properties.
-     - Preserve ``requires`` and any ``plugin-api``.
+     - Preserve ``requires`` and ``plugin-api``, if present.
      - Query the plugin or use a trusted implementation.
    * - ``builtin``
-     - Preserve the builtin identifier.
+     - Preserve the builtin identifier and optionally validate the
+       declared properties against the builtin provider's rules.
      - ``builtin``.
      - Use the installer's implementation of the builtin provider.
 
@@ -118,7 +120,8 @@ they MUST ensure that the produced wheels conform to :pep:`825` and
 Additionally, tools MAY verify that:
 
 - all specified variant properties are valid according to the respective
-  providers (using `extensions to provider plugin API`_)
+  providers, using static compatibility data, builtin provider rules, or
+  the `extensions to provider plugin API`_, as appropriate
 
 
 Build backend support
@@ -191,6 +194,11 @@ table that contains variant configuration for the project. This PEP
 defines the table, whose structure follows the variant metadata format
 in :pep:`850` or a subsequent specification, with the extensions listed
 here and using the respective TOML types.
+
+Unlike ``variant.json``, this table does not include a ``$schema`` key.
+The tool supplies that key when writing wheel metadata, using the schema
+URL for a metadata format it supports, as specified in :pep:`825` and
+:pep:`850`.
 
 Tools MAY support other sources of variant configuration. When a tool
 uses the ``[variant]`` table to build a variant wheel, that configuration
@@ -479,7 +487,7 @@ Example plugin supplying static compatibility data
 
 
     @dataclass
-    class _VariantFeatureConfig:
+    class VariantFeatureConfig:
         name: str
         values: list[str]
         multi_value: bool
@@ -488,9 +496,9 @@ Example plugin supplying static compatibility data
     all_properties_compatible = True
 
 
-    def get_supported_configs() -> list[_VariantFeatureConfig]:
+    def get_supported_configs() -> list[VariantFeatureConfig]:
         return [
-            _VariantFeatureConfig(
+            VariantFeatureConfig(
                 name="library",
                 values=["accelerate", "openblas", "mkl"],
                 multi_value=False,
@@ -498,7 +506,7 @@ Example plugin supplying static compatibility data
         ]
 
 
-    def get_all_configs() -> list[_VariantFeatureConfig]:
+    def get_all_configs() -> list[VariantFeatureConfig]:
         return get_supported_configs()
 
 
