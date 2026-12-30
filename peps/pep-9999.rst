@@ -43,6 +43,28 @@ common interface for requesting variant builds from build backends.
 Overview
 ========
 
+In the recommended workflow, the package author declares the available
+variants and their providers in the ``[variant]`` table in
+``pyproject.toml``. The user requests a particular variant by passing
+its label to the build frontend, which forwards that request to the
+backend. Without an explicit variant request, the backend builds a
+non-variant wheel.
+
+The frontend installs the build dependencies requested by the backend,
+including any provider plugins needed for the build. The backend can
+query plugins to validate the requested properties, and it queries all
+plugins specified by ``build-requires`` to generate static compatibility
+data. It then builds the requested variant and writes its label and
+variant metadata into the resulting wheel's filename and contents.
+
+Translating the requested properties into compiler options, library
+choices, and other build actions is specific to the backend and project
+configuration. Provider plugins supply information about valid and
+compatible properties; this PEP does not define an interface for them
+to configure compilation.
+
+.. TODO: insert diagram here
+
 :pep:`850` defines three ways to provide variant compatibility data:
 static lists embedded in wheel metadata, provider plugins, and builtin
 providers. This PEP adds a way to generate the static lists by querying
