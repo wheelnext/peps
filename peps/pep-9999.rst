@@ -184,6 +184,11 @@ backend skips optional validation, it need not request the packages
 specified by ``requires`` solely for that validation. Generating static
 compatibility data from ``build-requires`` remains required.
 
+As required by :pep:`850`, provider plugins and their transitive
+dependencies must be installable using non-variant wheels, and variant
+wheels must not be used when installing them. This also applies when
+the plugins are installed as build dependencies.
+
 
 pyproject.toml integration
 --------------------------
@@ -450,12 +455,23 @@ The value returned by ``get_supported_configs()`` MUST be a subset of
 the feature names and values returned by ``get_all_configs()`` (modulo
 ordering).
 
+``get_all_configs()`` provides the valid feature names and values for
+property validation, irrespective of the machine running the build. A
+variant's properties need not be compatible with that machine.
+
 Additionally, the following OPTIONAL attribute is added:
 
 - ``all_properties_compatible: bool = False``; if it is set to ``True``,
   then all valid feature names and values are always compatible. In that
   case, the ``get_supported_configs()`` function MUST always return the
   same value as ``get_all_configs()`` (modulo ordering).
+
+For a given plugin version with ``all_properties_compatible`` set to
+``True``, ``get_supported_configs()`` MUST always return the same feature
+configurations, including feature and value ordering, irrespective of
+runtime conditions. This ensures that generated ``static-properties``
+and ``feature-order`` do not depend on the build environment. The
+ordering returned by ``get_all_configs()`` remains insignificant.
 
 The resulting interface can be described using the following protocol:
 
@@ -474,13 +490,15 @@ The resulting interface can be described using the following protocol:
             """
             Is this plugin valid for use with `build-requires`?
 
-            If this is True, then `get_supported_configs()` must always
-            return the same values, irrespective of the platform used.
+            If this is True, then, for a given plugin version,
+            `get_supported_configs()` must always return the same feature
+            configurations, including feature and value ordering,
+            irrespective of runtime conditions.
             This permits the plugin to be used via `build-requires`,
             where the supported properties are recorded at build time.
 
             If the value of `get_supported_configs()` may change in any way
-            depending on the platform used, then it must be False
+            depending on runtime conditions, then it must be False
             (the default).
             """
             return False
