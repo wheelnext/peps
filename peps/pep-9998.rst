@@ -59,8 +59,11 @@ This serves a fourfold goal:
 Specification
 =============
 
+User experience recommendations
+-------------------------------
+
 Recommendations for variant provider plugin packages
-----------------------------------------------------
+''''''''''''''''''''''''''''''''''''''''''''''''''''
 
 :pep:`850` requires that all provider plugin packages are published as
 Python packages. These packages SHOULD be uploaded to PyPI for best
@@ -82,7 +85,7 @@ blessed.
 
 
 Recommendations for package maintainers providing variant wheels
-----------------------------------------------------------------
+''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
 
 :pep:`9999` requires that build backends do not output variant wheels
 unless they are explicitly requested by the user. As an extension of
@@ -109,7 +112,7 @@ incompatible version.
 
 
 Recommendations for installers
-------------------------------
+''''''''''''''''''''''''''''''
 
 A compliant installer MUST enable variant wheel support by default and
 it MUST support `blessed providers`_. When using a blessed provider, it
