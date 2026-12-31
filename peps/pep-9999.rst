@@ -63,7 +63,27 @@ configuration. Provider plugins supply information about valid and
 compatible properties; this PEP does not define an interface for them
 to configure compilation.
 
-.. TODO: insert diagram here
+.. figure:: pep-0817/conceptual_diagram_wheel_building.png
+    :target: _images/conceptual_diagram_wheel_building.png
+    :class: invert-in-dark-mode
+    :alt: A diagram showing a variant wheel being built from source with
+          build isolation. It is split into four columns: Developer,
+          Build frontend, Build backend, and Provider plugins. The
+          developer initiates a variant build. The frontend prepares the
+          build environment and requests additional build requirements
+          from the backend, which determines the provider build
+          requirements. The frontend installs the additional requirements
+          and calls the build_wheel interface. The backend selects the
+          requested variant properties. An optional validation step uses
+          lists of valid properties supplied by provider plugins. For
+          providers supplying static compatibility data, the backend
+          obtains ordered compatibility lists and generates static
+          provider metadata. The backend generates variant.json and
+          configures and executes the build, then creates the variant
+          wheel. The frontend reports success.
+
+    A conceptual diagram of building a variant wheel from source with
+    build isolation.
 
 :pep:`850` defines three ways to provide variant compatibility data:
 static lists embedded in wheel metadata, provider plugins, and builtin
