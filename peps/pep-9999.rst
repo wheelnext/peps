@@ -43,6 +43,48 @@ common interface for requesting variant builds from build backends.
 Overview
 ========
 
+In the recommended workflow, the package author declares the available
+variants and their providers in the ``[variant]`` table in
+``pyproject.toml``. The user requests a particular variant by passing
+its label to the build frontend, which forwards that request to the
+backend. Without an explicit variant request, the backend builds a
+non-variant wheel.
+
+The frontend installs the build dependencies requested by the backend,
+including any provider plugins needed for the build. The backend can
+query plugins to validate the requested properties, and it queries all
+plugins specified via ``build-requires`` to generate static compatibility
+data. It then builds the requested variant and writes its label and
+variant metadata into the resulting wheel's filename and contents.
+
+Translating the requested properties into compiler options, library
+choices, and other build actions is specific to the backend and project
+configuration. Provider plugins supply information about valid and
+compatible properties; this PEP does not define an interface for them
+to configure compilation.
+
+.. figure:: pep-0817/conceptual_diagram_wheel_building.png
+    :target: _images/conceptual_diagram_wheel_building.png
+    :class: invert-in-dark-mode
+    :alt: A diagram showing a variant wheel being built from source with
+          build isolation. It is split into four columns: Developer,
+          Build frontend, Build backend, and Provider plugins. The
+          developer initiates a variant build. The frontend prepares the
+          build environment and requests additional build requirements
+          from the backend, which determines the provider build
+          requirements. The frontend installs the additional requirements
+          and calls the build_wheel interface. The backend selects the
+          requested variant properties. An optional validation step uses
+          lists of valid properties supplied by provider plugins. For
+          providers supplying static compatibility data, the backend
+          obtains ordered compatibility lists and generates static
+          provider metadata. The backend generates variant.json and
+          configures and executes the build, then creates the variant
+          wheel. The frontend reports success.
+
+    A conceptual diagram of building a variant wheel from source with
+    build isolation.
+
 :pep:`850` defines three ways to provide variant compatibility data:
 static lists embedded in wheel metadata, provider plugins, and builtin
 providers. This PEP adds a way to generate the static lists by querying
@@ -195,6 +237,13 @@ defines the table, whose structure follows the variant metadata format
 in :pep:`850` or a subsequent specification, with the extensions listed
 here and using the respective TOML types.
 
+The ``default-priorities`` and ``providers`` tables are REQUIRED. The
+``variants`` table lists the available variant labels and their
+properties. It MAY be omitted when building the null variant. The null
+variant does not require an explicit entry; if ``variant.variants.null``
+is present, it MUST be an empty table, since :pep:`825` reserves this
+label for the variant with zero properties.
+
 Unlike ``variant.json``, this table does not include a ``$schema`` key.
 The tool supplies that key when writing wheel metadata, using the schema
 URL for a metadata format it supports, as specified in :pep:`825` and
@@ -204,16 +253,53 @@ Tools MAY support other sources of variant configuration. When a tool
 uses the ``[variant]`` table to build a variant wheel, that configuration
 is authoritative. The tool MUST preserve explicitly specified values,
 except for the transformations required by this PEP, :pep:`825`, or
-:pep:`850`. In particular:
+:pep:`850`.
 
-- the ``default-priorities`` dictionary is preserved in wheel metadata
-- the ``providers`` dictionary is preserved, except that entries using
-  ``build-requires`` are transformed as described in `populating static
-  properties from provider plugins`_
-- the ``variants`` dictionary maps available variant labels to their
-  properties; only the selected entry is included in the wheel, or an
-  entry mapping ``null`` to an empty dictionary when that label is
-  selected
+
+Generating wheel metadata
+'''''''''''''''''''''''''
+
+To produce the ``*.dist-info/variant.json`` file from ``[variant]``
+configuration, the tool MUST:
+
+1. Add a ``$schema`` key identifying the output metadata format. Its
+   value is the schema URL for :pep:`850` or a subsequent specification
+   that the tool supports. The schema version describes the generated
+   wheel metadata, including provider information; it does not describe
+   the source configuration or its build-time extensions.
+
+2. Copy the ``default-priorities`` dictionary, preserving namespace
+   ordering. Namespaces MUST NOT be removed merely because they are
+   unused by the selected variant.
+
+3. Copy the ``providers`` dictionary, retaining an entry for every
+   namespace in ``default-priorities.namespace``. Transform every entry
+   containing ``build-requires`` as described in `populating static
+   properties from provider plugins`_, including entries for namespaces
+   unused by the selected variant. Preserve the other entries, including
+   any dependency specifiers and their environment markers. The
+   ``optional`` flag is preserved for all provider forms.
+
+4. Include only the selected variant in the ``variants`` dictionary.
+   For the ``null`` label, this is ``{"null": {}}``. Any other requested
+   label MUST have an entry in ``variant.variants``; otherwise, the tool
+   MUST report an error. Serialize each feature's values as a set
+   represented by a lexically sorted list, as required by :pep:`825`.
+
+The lexical ordering in the last step applies only to feature values in
+``variants``. Lists in ``default-priorities`` and provider metadata
+retain their specified order. In particular, ``static-properties``
+value lists and ``feature-order`` express preference order, as defined
+in :pep:`850`, and MUST NOT be sorted lexically during conversion.
+
+These rules also apply when building a null variant wheel. Retaining
+the namespace priorities and provider entries allows its metadata to
+remain consistent with other variant wheels for the same package
+version. In particular, ``default-priorities.namespace`` must still be
+non-empty, and the keys in ``providers`` must match those namespaces,
+as required by :pep:`825` and :pep:`850`. The metadata consistency
+requirements in those PEPs still apply across builds, including when
+static properties are generated from provider plugins.
 
 
 Extension to provider metadata
@@ -236,11 +322,12 @@ If the ``build-requires`` key is specified, then the ``builtin``,
 be present.
 
 The ``build-requires`` key is only valid in the ``pyproject.toml`` file.
-In a variant wheel built from that file, the ``build-requires`` and
-``plugin-api`` keys MUST be removed, and ``static-properties`` MUST be
-added instead. If the resulting ``static-properties`` dictionary lists
-more than one feature, then the ``feature-order`` key MUST be added as
-well.
+In each provider entry containing this key, the ``build-requires`` and
+``plugin-api`` keys MUST be removed when generating wheel metadata, and
+``static-properties`` MUST be added instead. If the resulting
+``static-properties`` dictionary lists more than one feature, then the
+``feature-order`` key MUST be added as well. Other keys in the entry,
+such as ``optional``, are preserved.
 
 Consequently, in addition to the ``optional`` key, the following key
 combinations are valid:
@@ -336,6 +423,54 @@ The resulting wheel's filename ends in ``-x86_64_v4_mkl.whl``, and its
 ``*.dist-info/variant.json`` file contains only the ``x86_64_v4_mkl``
 entry in the ``variants`` dictionary.
 
+Assuming that ``blas-lapack-variant-provider`` implements the `example
+plugin supplying static compatibility data`_ below, the file contains:
+
+.. code:: json
+
+    {
+      "$schema": "https://variants-schema.wheelnext.dev/peps/850/v0.2.0.json",
+      "default-priorities": {
+        "namespace": ["x86_64", "aarch64", "blas_lapack", "abi"]
+      },
+      "providers": {
+        "aarch64": {
+          "requires": ["provider-variant-aarch64 >=0.0.1"]
+        },
+        "abi": {
+          "builtin": "abi_dependency"
+        },
+        "blas_lapack": {
+          "static-properties": {
+            "library": ["accelerate", "openblas", "mkl"]
+          }
+        },
+        "x86_64": {
+          "requires": [
+            "provider-variant-x86-64 >=0.0.1; python_version >= '3.12'",
+            "legacy-provider-variant-x86-64 >=0.0.1; python_version < '3.12'"
+          ],
+          "plugin-api": "provider_variant_x86_64.plugin:X8664Plugin"
+        }
+      },
+      "variants": {
+        "x86_64_v4_mkl": {
+          "blas_lapack": {"library": ["mkl"]},
+          "x86_64": {"level": ["v4"]}
+        }
+      }
+    }
+
+The schema URL above is the draft URL used in :pep:`850`; it will be
+replaced with the final URL on ``packaging.python.org``.
+
+The ``aarch64`` and ``abi`` provider entries remain present even though
+the selected variant uses neither namespace. The ``blas_lapack`` entry
+contains the plugin's complete compatibility list in preference order,
+not just the ``mkl`` value used by this variant. If the ``null`` variant
+were requested instead, the ``variants`` dictionary would be
+``{"null": {}}``; the rest of this metadata would be the same.
+
 
 Extensions to provider plugin API
 ---------------------------------
@@ -357,12 +492,24 @@ The value returned by ``get_supported_configs()`` MUST be a subset of
 the feature names and values returned by ``get_all_configs()`` (modulo
 ordering).
 
+``get_all_configs()`` provides the valid feature names and values for
+property validation, irrespective of the machine running the build. The
+properties of the variant being built need not be compatible with that
+machine.
+
 Additionally, the following OPTIONAL attribute is added:
 
 - ``all_properties_compatible: bool = False``; if it is set to ``True``,
   then all valid feature names and values are always compatible. In that
   case, the ``get_supported_configs()`` function MUST always return the
   same value as ``get_all_configs()`` (modulo ordering).
+
+For a given plugin version with ``all_properties_compatible`` set to
+``True``, ``get_supported_configs()`` MUST always return the same feature
+configurations, including feature and value ordering, irrespective of
+runtime conditions. This ensures that generated ``static-properties``
+and ``feature-order`` do not depend on the build environment. The
+ordering returned by ``get_all_configs()`` remains insignificant.
 
 The resulting interface can be described using the following protocol:
 
@@ -381,13 +528,15 @@ The resulting interface can be described using the following protocol:
             """
             Is this plugin valid for use with `build-requires`?
 
-            If this is True, then `get_supported_configs()` must always
-            return the same values, irrespective of the platform used.
+            If this is True, then, for a given plugin version,
+            `get_supported_configs()` must always return the same feature
+            configurations, including feature and value ordering,
+            irrespective of runtime conditions.
             This permits the plugin to be used via `build-requires`,
             where the supported properties are recorded at build time.
 
             If the value of `get_supported_configs()` may change in any way
-            depending on the platform used, then it must be False
+            depending on runtime conditions, then it must be False
             (the default).
             """
             return False
