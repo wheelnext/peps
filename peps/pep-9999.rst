@@ -53,7 +53,7 @@ non-variant wheel.
 The frontend installs the build dependencies requested by the backend,
 including any provider plugins needed for the build. The backend can
 query plugins to validate the requested properties, and it queries all
-plugins specified by ``build-requires`` to generate static compatibility
+plugins specified via ``build-requires`` to generate static compatibility
 data. It then builds the requested variant and writes its label and
 variant metadata into the resulting wheel's filename and contents.
 
@@ -205,11 +205,6 @@ These requirements also apply when building the null variant. If the
 backend skips optional validation, it need not request the packages
 specified by ``requires`` solely for that validation. Generating static
 compatibility data from ``build-requires`` remains required.
-
-As required by :pep:`850`, provider plugins and their transitive
-dependencies must be installable using non-variant wheels, and variant
-wheels must not be used when installing them. This also applies when
-the plugins are installed as build dependencies.
 
 
 pyproject.toml integration
@@ -478,8 +473,9 @@ the feature names and values returned by ``get_all_configs()`` (modulo
 ordering).
 
 ``get_all_configs()`` provides the valid feature names and values for
-property validation, irrespective of the machine running the build. A
-variant's properties need not be compatible with that machine.
+property validation, irrespective of the machine running the build. The
+properties of the variant being built need not be compatible with that
+machine.
 
 Additionally, the following OPTIONAL attribute is added:
 
